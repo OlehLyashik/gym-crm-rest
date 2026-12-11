@@ -11,4 +11,5 @@ public interface TrainerDao {
     Optional<Trainer> findByUsername(String username);
     List<Trainer> findNotAssignedToTrainee(String traineeUsername);
     List<Trainer> findByUsernames(Set<String> usernames);
+    boolean existsByFirstNameAndLastName(String firstName, String lastName);
 }

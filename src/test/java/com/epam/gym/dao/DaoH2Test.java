@@ -7,10 +7,8 @@ import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,8 +58,7 @@ class DaoH2Test {
     void shouldRunCoreDaoOperationsInH2() {
         var tx = sessionFactory.getCurrentSession().beginTransaction();
         try {
-            TrainingType fitness = new TrainingType();
-            fitness.setTrainingTypeName("Fitness");
+            TrainingType fitness = new TrainingType(null, "Fitness");
             sessionFactory.getCurrentSession().persist(fitness);
 
             Trainer trainer = new Trainer();
@@ -89,6 +86,10 @@ class DaoH2Test {
 
             assertTrue(userDao.existsByUsername("Oleh.Liashyk"));
             assertTrue(userDao.findByUsername("John.Doe").isPresent());
+            assertTrue(traineeDao.existsByFirstNameAndLastName("oleh", "liashyk"));
+            assertFalse(traineeDao.existsByFirstNameAndLastName("john", "doe"));
+            assertTrue(trainerDao.existsByFirstNameAndLastName("JOHN", "DOE"));
+            assertFalse(trainerDao.existsByFirstNameAndLastName("oleh", "liashyk"));
             assertTrue(trainingTypeDao.findByName("Fitness").isPresent());
             assertFalse(trainingTypeDao.findAll().isEmpty());
             assertTrue(traineeDao.findByUsername("Oleh.Liashyk").isPresent());

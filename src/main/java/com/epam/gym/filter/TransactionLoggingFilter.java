@@ -23,7 +23,7 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
     public static final String MDC_KEY = "transactionId";
 
     private static final Pattern SENSITIVE_JSON_PATTERN = Pattern.compile(
-            "(\"(?:password|oldPassword|newPassword)\"\s*:\s*\")([^\"]*)(\")",
+            "(\"(?:password|oldPassword|newPassword)\"\\s*:\\s*\")([^\"]*)(\")",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -67,7 +67,7 @@ public class TransactionLoggingFilter extends OncePerRequestFilter {
         if (content == null || content.length == 0) {
             return "";
         }
-        return new String(content, StandardCharsets.UTF_8).replaceAll("\s+", " ").trim();
+        return new String(content, StandardCharsets.UTF_8).replaceAll("\\s+", " ").trim();
     }
 
     static String maskSensitiveData(String payload) {

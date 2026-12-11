@@ -5,8 +5,16 @@ import com.epam.gym.filter.TransactionLoggingFilter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,6 +36,9 @@ class GlobalExceptionHandlerTest {
         assertNotNull(authResp.getBody());
         assertEquals("tx-12345", authResp.getBody().transactionId());
 
+        ResponseEntity<ErrorResponse> accessResp = handler.handleAccessDenied(new AccessDeniedException("Forbidden"));
+        assertEquals(HttpStatus.FORBIDDEN, accessResp.getStatusCode());
+
         ResponseEntity<ErrorResponse> notFoundResp = handler.handleNotFound(new EntityNotFoundException("Missing"));
         assertEquals(HttpStatus.NOT_FOUND, notFoundResp.getStatusCode());
 
@@ -38,6 +49,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, genericResp.getStatusCode());
         assertEquals("Internal server error", genericResp.getBody().message());
     }
+
     @Test
     void shouldHandleMissingMdcAndValidationExceptions() {
         ResponseEntity<ErrorResponse> authResp = handler.handleAuthentication(new AuthenticationException("No tx"));

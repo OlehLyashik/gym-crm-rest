@@ -73,4 +73,17 @@ public class TrainerDaoImpl implements TrainerDao {
                 .setParameter("usernames", usernames)
                 .list();
     }
+
+    @Override
+    public boolean existsByFirstNameAndLastName(String firstName, String lastName) {
+        Long count = sessionFactory.getCurrentSession()
+                .createQuery(
+                        "select count(t.id) from Trainer t where lower(t.user.firstName) = lower(:firstName) and lower(t.user.lastName) = lower(:lastName)",
+                        Long.class
+                )
+                .setParameter("firstName", firstName)
+                .setParameter("lastName", lastName)
+                .uniqueResult();
+        return count != null && count > 0;
+    }
 }

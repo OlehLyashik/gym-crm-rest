@@ -8,4 +8,5 @@ public interface TraineeDao {
     Trainee update(Trainee trainee);
     void delete(Trainee trainee);
     Optional<Trainee> findByUsername(String username);
+    boolean existsByFirstNameAndLastName(String firstName, String lastName);
 }

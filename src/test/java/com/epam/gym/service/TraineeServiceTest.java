@@ -13,6 +13,7 @@ import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.TrainingType;
 import com.epam.gym.entity.User;
+import com.epam.gym.exception.AccessDeniedException;
 import com.epam.gym.exception.EntityNotFoundException;
 import com.epam.gym.exception.ValidationException;
 import com.epam.gym.util.CredentialsGenerator;
@@ -24,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -67,9 +69,10 @@ class TraineeServiceTest {
     }
 
     @Test
-    void createProfile_shouldReturnGeneratedCredentials() {
+    void createProfile_shouldReturnGeneratedCredentialsAndBlockDuplicateTrainer() {
         when(credentialsGenerator.generateUsername(eq("Oleh"), eq("Liashyk"), any())).thenReturn("Oleh.Liashyk");
         when(credentialsGenerator.generatePassword()).thenReturn("Pass123456");
+        when(authService.hashPassword("Pass123456")).thenReturn("$2a$10$hashed");
         when(traineeDao.save(any(Trainee.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CredentialsResponse res = traineeService.createProfile(
@@ -82,7 +85,7 @@ class TraineeServiceTest {
     }
 
     @Test
-    void getByUsername_shouldReturnProfileDto() {
+    void getByUsername_shouldReturnProfileDtoAndRejectAnotherUserWith403Exception() {
         Trainee target = buildTrainee("Oleh.Liashyk", "pass", true);
         when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(target);
         when(traineeDao.findByUsername("Oleh.Liashyk")).thenReturn(Optional.of(target));
@@ -90,14 +93,8 @@ class TraineeServiceTest {
         TraineeProfileResponse result = traineeService.getByUsername("Oleh.Liashyk", "pass", "Oleh.Liashyk");
         assertEquals("Oleh", result.firstName());
         assertTrue(result.isActive());
-    }
 
-    @Test
-    void getByUsername_shouldRejectAnotherUser() {
-        Trainee authTrainee = buildTrainee("Oleh.Liashyk", "pass", true);
-        when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(authTrainee);
-
-        assertThrows(ValidationException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> traineeService.getByUsername("Oleh.Liashyk", "pass", "Other.User"));
     }
 
@@ -140,7 +137,7 @@ class TraineeServiceTest {
     }
 
     @Test
-    void updateTrainersList_shouldUpdateAndReturnTrainerDtos() {
+    void updateTrainersList_shouldUpdateAllowEmptyAndThrowWhenMissing() {
         Trainee trainee = buildTrainee("Oleh.Liashyk", "pass", true);
         when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(trainee);
 
@@ -156,6 +153,13 @@ class TraineeServiceTest {
         assertEquals(1, result.size());
         assertEquals("John.Doe", result.get(0).username());
 
+        // Clearing trainer list with empty list is allowed
+        trainee.setTrainers(new HashSet<>(List.of(tr1)));
+        List<TrainerSummaryResponse> cleared = traineeService.updateTrainersList(
+                "Oleh.Liashyk", "pass", "Oleh.Liashyk", List.of()
+        );
+        assertTrue(cleared.isEmpty());
+
         when(trainerDao.findByUsernames(Set.of("Missing"))).thenReturn(List.of());
         assertThrows(EntityNotFoundException.class, () -> traineeService.updateTrainersList(
                 "Oleh.Liashyk", "pass", "Oleh.Liashyk", List.of("Missing")
@@ -163,69 +167,24 @@ class TraineeServiceTest {
     }
 
     @Test
-    void shouldRejectWrongTargetUsernameOrInvalidUpdateData() {
-        Trainee trainee = new Trainee();
-        trainee.setUser(new User("Oleh", "Liashyk", "Oleh.Liashyk", "pass", true));
+    void shouldRejectWrongTargetUsernameOrWhenTraineeNotFound() {
+        Trainee trainee = buildTrainee("Oleh.Liashyk", "pass", true);
         when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(trainee);
 
-        assertThrows(ValidationException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> traineeService.getByUsername("Oleh.Liashyk", "pass", "Other.User"));
-        assertThrows(ValidationException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> traineeService.deleteByUsername("Oleh.Liashyk", "pass", "Other.User"));
         assertThrows(ValidationException.class,
                 () -> traineeService.activateOrDeactivate("Oleh.Liashyk", "pass", "Oleh.Liashyk", true));
-        assertThrows(ValidationException.class,
-                () -> traineeService.updateTrainersList("Oleh.Liashyk", "pass", "Oleh.Liashyk", List.of()));
-    }
-
-    @Test
-    void createProfile_shouldThrowWhenNameBlank() {
-        assertThrows(ValidationException.class,
-                () -> traineeService.createProfile(new TraineeRegistrationRequest(" ", "Liashyk", null, null)));
-    }
-
-    @Test
-    void updateProfileAndActivate_shouldSucceedWhenValid() {
-        Trainee trainee = new Trainee();
-        trainee.setUser(new User("Oleh", "Liashyk", "Oleh.Liashyk", "pass", true));
-        when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(trainee);
-        when(traineeDao.update(any(Trainee.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        var updated = traineeService.updateProfile(
-                "Oleh.Liashyk", "pass",
-                new UpdateTraineeProfileRequest("Oleh.Liashyk", "Oleh", "Liashyk",
-                        LocalDate.of(1992, 1, 1), "Varash", false)
-        );
-        assertEquals("Oleh.Liashyk", updated.username());
-        assertFalse(updated.isActive());
-
-        assertThrows(ValidationException.class, () -> traineeService.activateOrDeactivate(
-                "Oleh.Liashyk", "pass", "Other.User", true
-        ));
-    }
-
-    @Test
-    void shouldThrowWhenTraineeNotFoundOrInvalidUpdateFields() {
-        Trainee trainee = buildTrainee("Oleh.Liashyk", "pass", true);
-        when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(trainee);
 
         when(traineeDao.findByUsername("Oleh.Liashyk")).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class,
                 () -> traineeService.getByUsername("Oleh.Liashyk", "pass", "Oleh.Liashyk"));
 
-        assertThrows(ValidationException.class, () -> traineeService.updateProfile(
+        assertThrows(AccessDeniedException.class, () -> traineeService.updateProfile(
                 "Oleh.Liashyk", "pass",
                 new UpdateTraineeProfileRequest("Other.User", "Oleh", "Liashyk", null, "Varash", true)
-        ));
-
-        assertThrows(ValidationException.class, () -> traineeService.updateProfile(
-                "Oleh.Liashyk", "pass",
-                new UpdateTraineeProfileRequest("Oleh.Liashyk", "Oleh", " ", null, "Varash", true)
-        ));
-
-        assertThrows(ValidationException.class, () -> traineeService.updateProfile(
-                "Oleh.Liashyk", "pass",
-                new UpdateTraineeProfileRequest("Oleh.Liashyk", "Oleh", "Liashyk", null, "Varash", null)
         ));
     }
 }

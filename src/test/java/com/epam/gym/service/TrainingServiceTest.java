@@ -6,9 +6,9 @@ import com.epam.gym.dao.TrainingDao;
 import com.epam.gym.dao.TrainingTypeDao;
 import com.epam.gym.dto.request.AddTrainingRequest;
 import com.epam.gym.entity.*;
-import com.epam.gym.exception.ValidationException;
-import com.epam.gym.util.DtoMapper;
+import com.epam.gym.exception.AccessDeniedException;
 import com.epam.gym.exception.EntityNotFoundException;
+import com.epam.gym.util.DtoMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,7 +51,7 @@ class TrainingServiceTest {
     }
 
     @Test
-    void addTraining_shouldSaveAndLinkTrainer() {
+    void addTraining_shouldSaveWithoutSilentlyAssigningTrainer() {
         Trainee trainee = new Trainee();
         trainee.setUser(new User("Oleh", "Liashyk", "Oleh.Liashyk", "pass1", true));
 
@@ -68,10 +68,10 @@ class TrainingServiceTest {
                 new AddTrainingRequest("Oleh.Liashyk", "John.Doe", "Morning Cardio", LocalDate.of(2026, 12, 4), 60)
         );
 
-        assertTrue(trainee.getTrainers().contains(trainer));
+        assertFalse(trainee.getTrainers().contains(trainer));
         verify(trainingDao).save(any(Training.class));
 
-        assertThrows(ValidationException.class, () -> trainingService.addTraining(
+        assertThrows(AccessDeniedException.class, () -> trainingService.addTraining(
                 "Stranger", "pass",
                 new AddTrainingRequest("Oleh.Liashyk", "John.Doe", "Morning Cardio", LocalDate.now(), 60)
         ));
@@ -113,14 +113,8 @@ class TrainingServiceTest {
     }
 
     @Test
-    void addTraining_shouldThrowWhenInvalidFieldsOrNotParticipantOrMissingEntities() {
-        doNothing().when(authService).authenticateAnyParticipant("Oleh.Liashyk", "pass");
-
-        assertThrows(ValidationException.class, () -> trainingService.addTraining(
-                "Oleh.Liashyk", "pass",
-                new AddTrainingRequest("Oleh.Liashyk", "John.Doe", " ", LocalDate.now(), 30)));
-
-        assertThrows(ValidationException.class, () -> trainingService.addTraining(
+    void addTraining_shouldThrowWhenNotParticipantOrMissingEntities() {
+        assertThrows(AccessDeniedException.class, () -> trainingService.addTraining(
                 "Oleh.Liashyk", "pass",
                 new AddTrainingRequest("Someone.Else", "John.Doe", "Cardio", LocalDate.now(), 30)));
 
@@ -136,7 +130,7 @@ class TrainingServiceTest {
         trainee.setUser(new User("Oleh", "Liashyk", "Oleh.Liashyk", "pass", true));
         when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(trainee);
 
-        assertThrows(ValidationException.class, () -> trainingService.getTraineeTrainings(
+        assertThrows(AccessDeniedException.class, () -> trainingService.getTraineeTrainings(
                 "Oleh.Liashyk", "pass", "Other.Trainee", null, null, null, null));
     }
 
@@ -160,7 +154,7 @@ class TrainingServiceTest {
         trainer.setUser(new User("John", "Doe", "John.Doe", "pass2", true));
         when(authService.authenticateTrainer("John.Doe", "pass2")).thenReturn(trainer);
 
-        assertThrows(ValidationException.class, () -> trainingService.getTrainerTrainings(
+        assertThrows(AccessDeniedException.class, () -> trainingService.getTrainerTrainings(
                 "John.Doe", "pass2", "Other.Trainer", null, null, null
         ));
     }

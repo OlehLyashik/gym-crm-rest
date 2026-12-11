@@ -1,5 +1,6 @@
 package com.epam.gym.service;
 
+import com.epam.gym.dao.TraineeDao;
 import com.epam.gym.dao.TrainerDao;
 import com.epam.gym.dao.TrainingTypeDao;
 import com.epam.gym.dao.UserDao;
@@ -12,6 +13,7 @@ import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.TrainingType;
 import com.epam.gym.entity.User;
+import com.epam.gym.exception.AccessDeniedException;
 import com.epam.gym.exception.EntityNotFoundException;
 import com.epam.gym.exception.ValidationException;
 import com.epam.gym.util.CredentialsGenerator;
@@ -37,6 +39,9 @@ class TrainerServiceTest {
     private TrainerDao trainerDao;
 
     @Mock
+    private TraineeDao traineeDao;
+
+    @Mock
     private TrainingTypeDao trainingTypeDao;
 
     @Mock
@@ -53,7 +58,7 @@ class TrainerServiceTest {
     @BeforeEach
     void setUp() {
         trainerService = new TrainerService(
-                trainerDao, trainingTypeDao, userDao, authService, credentialsGenerator, new DtoMapper()
+                trainerDao, trainingTypeDao, userDao, authService, credentialsGenerator, new DtoMapper(), traineeDao
         );
     }
 
@@ -69,6 +74,7 @@ class TrainerServiceTest {
         when(trainingTypeDao.findById(1L)).thenReturn(Optional.of(new TrainingType(1L, "Fitness")));
         when(credentialsGenerator.generateUsername(eq("John"), eq("Doe"), any())).thenReturn("John.Doe");
         when(credentialsGenerator.generatePassword()).thenReturn("Secret1234");
+        when(authService.hashPassword("Secret1234")).thenReturn("$2a$10$hashed");
         when(trainerDao.save(any(Trainer.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CredentialsResponse res = trainerService.createProfile(new TrainerRegistrationRequest("John", "Doe", 1L));
@@ -117,15 +123,12 @@ class TrainerServiceTest {
     }
 
     @Test
-    void shouldRejectInvalidRegistrationOrAccessDenied() {
-        assertThrows(ValidationException.class,
-                () -> trainerService.createProfile(new TrainerRegistrationRequest("John", "Doe", null)));
-
+    void shouldRejectAccessDenied() {
         Trainee trainee = new Trainee();
         trainee.setUser(new User("Oleh", "Liashyk", "Oleh.Liashyk", "pass", true));
         when(authService.authenticateTrainee("Oleh.Liashyk", "pass")).thenReturn(trainee);
 
-        assertThrows(ValidationException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> trainerService.getNotAssignedToTrainee("Oleh.Liashyk", "pass", "Other.Trainee"));
     }
 
@@ -149,30 +152,20 @@ class TrainerServiceTest {
     }
 
     @Test
-    void shouldThrowWhenTrainerNotFoundOrInvalidUpdateFields() {
+    void shouldThrowWhenTrainerNotFoundOrWrongTargetUsername() {
         Trainer trainer = buildTrainer("John.Doe", "pass", true);
         when(authService.authenticateTrainer("John.Doe", "pass")).thenReturn(trainer);
 
-        assertThrows(ValidationException.class,
+        assertThrows(AccessDeniedException.class,
                 () -> trainerService.getByUsername("John.Doe", "pass", "Other.Trainer"));
 
         when(trainerDao.findByUsername("John.Doe")).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class,
                 () -> trainerService.getByUsername("John.Doe", "pass", "John.Doe"));
 
-        assertThrows(ValidationException.class, () -> trainerService.updateProfile(
+        assertThrows(AccessDeniedException.class, () -> trainerService.updateProfile(
                 "John.Doe", "pass",
                 new UpdateTrainerProfileRequest("Other.Trainer", "John", "Doe", 1L, true)
-        ));
-
-        assertThrows(ValidationException.class, () -> trainerService.updateProfile(
-                "John.Doe", "pass",
-                new UpdateTrainerProfileRequest("John.Doe", "John", " ", 1L, true)
-        ));
-
-        assertThrows(ValidationException.class, () -> trainerService.updateProfile(
-                "John.Doe", "pass",
-                new UpdateTrainerProfileRequest("John.Doe", "John", "Doe", 1L, null)
         ));
     }
 }

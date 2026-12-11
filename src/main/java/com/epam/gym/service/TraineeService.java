@@ -12,6 +12,7 @@ import com.epam.gym.dto.response.UpdateTraineeProfileResponse;
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.User;
+import com.epam.gym.exception.AccessDeniedException;
 import com.epam.gym.exception.EntityNotFoundException;
 import com.epam.gym.exception.ValidationException;
 import com.epam.gym.util.CredentialsGenerator;
@@ -57,13 +58,15 @@ public class TraineeService {
 
     @Transactional
     public CredentialsResponse createProfile(TraineeRegistrationRequest request) {
-        validateName(request.firstName(), "First name");
-        validateName(request.lastName(), "Last name");
+        if (trainerDao.existsByFirstNameAndLastName(request.firstName(), request.lastName())) {
+            throw new ValidationException("Cannot register as both trainer and trainee");
+        }
 
         String username = credentialsGenerator.generateUsername(request.firstName(), request.lastName(), userDao::existsByUsername);
-        String password = credentialsGenerator.generatePassword();
+        String rawPassword = credentialsGenerator.generatePassword();
+        String hashedPassword = authService.hashPassword(rawPassword);
 
-        User user = new User(request.firstName().trim(), request.lastName().trim(), username, password, true);
+        User user = new User(request.firstName().trim(), request.lastName().trim(), username, hashedPassword, true);
         Trainee trainee = new Trainee();
         trainee.setUser(user);
         trainee.setDateOfBirth(request.dateOfBirth());
@@ -71,14 +74,14 @@ public class TraineeService {
 
         traineeDao.save(trainee);
         log.info("Created Trainee profile with username: {}", username);
-        return new CredentialsResponse(username, password);
+        return new CredentialsResponse(username, rawPassword);
     }
 
     @Transactional(readOnly = true)
     public TraineeProfileResponse getByUsername(String authUsername, String authPassword, String targetUsername) {
         Trainee authenticated = authService.authenticateTrainee(authUsername, authPassword);
         if (targetUsername == null || !authenticated.getUser().getUsername().equals(targetUsername)) {
-            throw new ValidationException("Access denied to another trainee profile");
+            throw new AccessDeniedException("Access denied to another trainee profile");
         }
         Trainee trainee = traineeDao.findByUsername(targetUsername)
                 .orElseThrow(() -> new EntityNotFoundException("Trainee not found: " + targetUsername));
@@ -93,12 +96,7 @@ public class TraineeService {
     ) {
         Trainee trainee = authService.authenticateTrainee(authUsername, authPassword);
         if (!trainee.getUser().getUsername().equals(request.username())) {
-            throw new ValidationException("Username cannot be changed or does not match authenticated user");
-        }
-        validateName(request.firstName(), "First name");
-        validateName(request.lastName(), "Last name");
-        if (request.isActive() == null) {
-            throw new ValidationException("isActive is required");
+            throw new AccessDeniedException("Cannot update another trainee's profile");
         }
 
         User user = trainee.getUser();
@@ -117,7 +115,7 @@ public class TraineeService {
     public void activateOrDeactivate(String authUsername, String authPassword, String targetUsername, boolean active) {
         Trainee trainee = authService.authenticateTrainee(authUsername, authPassword);
         if (!trainee.getUser().getUsername().equals(targetUsername)) {
-            throw new ValidationException("Access denied to modify another trainee status");
+            throw new AccessDeniedException("Access denied to modify another trainee status");
         }
         Boolean current = trainee.getUser().getIsActive();
         if (Objects.equals(current, active)) {
@@ -132,7 +130,7 @@ public class TraineeService {
     public void deleteByUsername(String authUsername, String authPassword, String targetUsername) {
         Trainee trainee = authService.authenticateTrainee(authUsername, authPassword);
         if (!trainee.getUser().getUsername().equals(targetUsername)) {
-            throw new ValidationException("Access denied to delete another trainee profile");
+            throw new AccessDeniedException("Access denied to delete another trainee profile");
         }
         traineeDao.delete(trainee);
         log.info("Hard-deleted Trainee profile and cascaded trainings for username: {}", authUsername);
@@ -147,10 +145,7 @@ public class TraineeService {
     ) {
         Trainee trainee = authService.authenticateTrainee(authUsername, authPassword);
         if (!trainee.getUser().getUsername().equals(targetUsername)) {
-            throw new ValidationException("Access denied to update another trainee's trainers");
-        }
-        if (trainerUsernamesList == null || trainerUsernamesList.isEmpty()) {
-            throw new ValidationException("Trainers list cannot be empty");
+            throw new AccessDeniedException("Access denied to update another trainee's trainers");
         }
 
         Set<String> trainerUsernames = new HashSet<>(trainerUsernamesList);
@@ -169,11 +164,5 @@ public class TraineeService {
         Trainee updated = traineeDao.update(trainee);
         log.info("Updated trainers list for trainee: {}", authUsername);
         return dtoMapper.toUpdateTraineeProfile(updated).trainers();
-    }
-
-    private void validateName(String value, String fieldName) {
-        if (value == null || value.isBlank()) {
-            throw new ValidationException(fieldName + " is required");
-        }
     }
 }

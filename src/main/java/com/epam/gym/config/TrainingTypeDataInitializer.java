@@ -7,11 +7,9 @@ import org.hibernate.SessionFactory;
 import org.hibernate.Transaction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-@Component
 public class TrainingTypeDataInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(TrainingTypeDataInitializer.class);
@@ -38,9 +36,7 @@ public class TrainingTypeDataInitializer {
                         .setParameter("name", typeName)
                         .uniqueResult();
                 if (count == null || count == 0L) {
-                    TrainingType entity = new TrainingType();
-                    entity.setTrainingTypeName(typeName);
-                    session.persist(entity);
+                    session.persist(new TrainingType(null, typeName));
                 }
             }
             tx.commit();

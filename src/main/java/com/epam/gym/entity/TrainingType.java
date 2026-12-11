@@ -16,7 +16,7 @@ public class TrainingType {
     @Column(name = "training_type_name", nullable = false, unique = true)
     private String trainingTypeName;
 
-    public TrainingType() {
+    protected TrainingType() {
     }
 
     public TrainingType(Long id, String trainingTypeName) {
@@ -25,10 +25,8 @@ public class TrainingType {
     }
 
     public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
 
     public String getTrainingTypeName() { return trainingTypeName; }
-    public void setTrainingTypeName(String trainingTypeName) { this.trainingTypeName = trainingTypeName; }
 
     @Override
     public boolean equals(Object o) {

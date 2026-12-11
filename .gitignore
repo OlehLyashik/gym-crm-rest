@@ -1,4 +1,7 @@
 ﻿context.txt
+context_3.txt
 .idea/
+.smarttomcat/
 target/
+logs/
 *.iml

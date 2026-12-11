@@ -2,7 +2,8 @@ package com.epam.gym.controller;
 
 import com.epam.gym.dto.request.AddTrainingRequest;
 import com.epam.gym.dto.response.TrainingTypeResponse;
-import com.epam.gym.facade.GymFacade;
+import com.epam.gym.service.AuthService;
+import com.epam.gym.service.TrainingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -18,10 +19,12 @@ import java.util.List;
 @Tag(name = "Trainings", description = "Training creation and constant training types lookup")
 public class TrainingController {
 
-    private final GymFacade gymFacade;
+    private final TrainingService trainingService;
+    private final AuthService authService;
 
-    public TrainingController(GymFacade gymFacade) {
-        this.gymFacade = gymFacade;
+    public TrainingController(TrainingService trainingService, AuthService authService) {
+        this.trainingService = trainingService;
+        this.authService = authService;
     }
 
     @PostMapping("/trainings")
@@ -30,14 +33,15 @@ public class TrainingController {
             @ApiResponse(responseCode = "200", description = "Training created successfully"),
             @ApiResponse(responseCode = "400", description = "Validation failed"),
             @ApiResponse(responseCode = "401", description = "Authentication failed"),
+            @ApiResponse(responseCode = "403", description = "Access forbidden"),
             @ApiResponse(responseCode = "404", description = "Trainee or Trainer not found")
     })
     public ResponseEntity<Void> addTraining(
-            @RequestHeader("X-Auth-Username") String authUsername,
-            @RequestHeader("X-Auth-Password") String authPassword,
+            @RequestHeader("Authorization") String authorization,
             @Valid @RequestBody AddTrainingRequest request
     ) {
-        gymFacade.addTraining(authUsername, authPassword, request);
+        var creds = AuthHeaderParser.parse(authorization);
+        trainingService.addTraining(creds.username(), creds.password(), request);
         return ResponseEntity.ok().build();
     }
 
@@ -45,12 +49,14 @@ public class TrainingController {
     @Operation(summary = "Get Training Types", description = "Retrieves constant list of available training types")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Training types retrieved"),
-            @ApiResponse(responseCode = "401", description = "Authentication failed")
+            @ApiResponse(responseCode = "401", description = "Authentication failed"),
+            @ApiResponse(responseCode = "403", description = "Access forbidden")
     })
     public ResponseEntity<List<TrainingTypeResponse>> getTrainingTypes(
-            @RequestHeader("X-Auth-Username") String authUsername,
-            @RequestHeader("X-Auth-Password") String authPassword
+            @RequestHeader("Authorization") String authorization
     ) {
-        return ResponseEntity.ok(gymFacade.getTrainingTypes(authUsername, authPassword));
+        var creds = AuthHeaderParser.parse(authorization);
+        authService.authenticateAnyParticipant(creds.username(), creds.password());
+        return ResponseEntity.ok(trainingService.getAllTrainingTypes());
     }
 }

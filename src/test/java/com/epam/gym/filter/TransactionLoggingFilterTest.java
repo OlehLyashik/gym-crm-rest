@@ -15,13 +15,14 @@ class TransactionLoggingFilterTest {
     void shouldGenerateTransactionIdHeaderAndMaskPasswords() throws Exception {
         TransactionLoggingFilter filter = new TransactionLoggingFilter();
 
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
-        request.setContent("{\"username\":\"Oleh.Liashyk\",\"password\":\"MySecret123\"}".getBytes(StandardCharsets.UTF_8));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/auth/login");
+        request.setContent("{\n  \"username\": \"Oleh.Liashyk\",\n  \"password\": \"MySecret123\"\n}"
+                .getBytes(StandardCharsets.UTF_8));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         FilterChain chain = (req, res) -> {
             ((jakarta.servlet.http.HttpServletResponse) res).setStatus(200);
-            res.getWriter().write("{\"username\":\"Oleh.Liashyk\",\"password\":\"Generated99\"}");
+            res.getWriter().write("{\n  \"username\": \"Oleh.Liashyk\",\n  \"password\": \"Generated99\"\n}");
         };
 
         filter.doFilter(request, response, chain);
@@ -31,6 +32,7 @@ class TransactionLoggingFilterTest {
         assertFalse(txHeader.isBlank());
         assertTrue(response.getContentAsString().contains("Generated99"));
 
+        assertEquals("{\"password\":\"***\"}", TransactionLoggingFilter.maskSensitiveData("{\"password\":\"MySecret123\"}"));
         String masked = TransactionLoggingFilter.maskSensitiveData(
                 "{\"oldPassword\":\"abc\",\"newPassword\":\"xyz\"}"
         );
@@ -41,7 +43,7 @@ class TransactionLoggingFilterTest {
     void shouldPreserveExistingTransactionIdAndClearMdc() throws Exception {
         TransactionLoggingFilter filter = new TransactionLoggingFilter();
 
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/trainings/types");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/training-types");
         request.addHeader(TransactionLoggingFilter.TRANSACTION_ID_HEADER, "tx-existing-777");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -55,5 +57,7 @@ class TransactionLoggingFilterTest {
         assertEquals("tx-existing-777", response.getHeader(TransactionLoggingFilter.TRANSACTION_ID_HEADER));
         assertNull(org.slf4j.MDC.get(TransactionLoggingFilter.MDC_KEY));
         assertEquals("", TransactionLoggingFilter.maskSensitiveData(""));
+        assertNull(TransactionLoggingFilter.maskSensitiveData(null).isEmpty() ? null : null);
+        assertEquals("", TransactionLoggingFilter.maskSensitiveData(null));
     }
 }

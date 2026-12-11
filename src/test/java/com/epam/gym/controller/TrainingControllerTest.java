@@ -3,8 +3,10 @@ package com.epam.gym.controller;
 import com.epam.gym.config.WebMvcConfig;
 import com.epam.gym.dto.request.AddTrainingRequest;
 import com.epam.gym.dto.response.TrainingTypeResponse;
+import com.epam.gym.exception.EntityNotFoundException;
 import com.epam.gym.exception.GlobalExceptionHandler;
-import com.epam.gym.facade.GymFacade;
+import com.epam.gym.service.AuthService;
+import com.epam.gym.service.TrainingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +19,9 @@ import org.springframework.http.converter.json.MappingJackson2HttpMessageConvert
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.List;
 
 import static org.mockito.Mockito.*;
@@ -33,10 +37,16 @@ class TrainingControllerTest {
     private ObjectMapper objectMapper;
 
     @Mock
-    private GymFacade gymFacade;
+    private TrainingService trainingService;
 
     @InjectMocks
     private TrainingController trainingController;
+    @Mock
+    private AuthService authService;
+
+    private String authHeader() {
+        return "Basic " + Base64.getEncoder().encodeToString("Oleh.Liashyk:pass".getBytes(StandardCharsets.UTF_8));
+    }
 
     @BeforeEach
     void setUp() {
@@ -56,13 +66,12 @@ class TrainingControllerTest {
         );
 
         mockMvc.perform(post("/api/v1/trainings")
-                        .header("X-Auth-Username", "Oleh.Liashyk")
-                        .header("X-Auth-Password", "pass")
+                        .header("Authorization", authHeader())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk());
 
-        verify(gymFacade).addTraining("Oleh.Liashyk", "pass", req);
+        verify(trainingService).addTraining("Oleh.Liashyk", "pass", req);
     }
 
     @Test
@@ -72,8 +81,7 @@ class TrainingControllerTest {
         );
 
         mockMvc.perform(post("/api/v1/trainings")
-                        .header("X-Auth-Username", "Oleh.Liashyk")
-                        .header("X-Auth-Password", "pass")
+                        .header("Authorization", authHeader())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isBadRequest());
@@ -81,12 +89,11 @@ class TrainingControllerTest {
 
     @Test
     void getTrainingTypes_shouldReturn200() throws Exception {
-        when(gymFacade.getTrainingTypes("Oleh.Liashyk", "pass"))
+        when(trainingService.getAllTrainingTypes())
                 .thenReturn(List.of(new TrainingTypeResponse(1L, "Fitness"), new TrainingTypeResponse(2L, "Yoga")));
 
         mockMvc.perform(get("/api/v1/training-types")
-                        .header("X-Auth-Username", "Oleh.Liashyk")
-                        .header("X-Auth-Password", "pass"))
+                        .header("Authorization", authHeader()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].trainingType").value("Fitness"))
                 .andExpect(jsonPath("$[1].id").value(2));
@@ -97,12 +104,11 @@ class TrainingControllerTest {
         AddTrainingRequest req = new AddTrainingRequest(
                 "Oleh.Liashyk", "Missing.Trainer", "Strength", LocalDate.of(2026, 12, 4), 60
         );
-        doThrow(new com.epam.gym.exception.EntityNotFoundException("Trainer not found"))
-                .when(gymFacade).addTraining("Oleh.Liashyk", "pass", req);
+        doThrow(new EntityNotFoundException("Trainer not found"))
+                .when(trainingService).addTraining("Oleh.Liashyk", "pass", req);
 
         mockMvc.perform(post("/api/v1/trainings")
-                        .header("X-Auth-Username", "Oleh.Liashyk")
-                        .header("X-Auth-Password", "pass")
+                        .header("Authorization", authHeader())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isNotFound());

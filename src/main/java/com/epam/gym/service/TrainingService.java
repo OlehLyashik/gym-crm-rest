@@ -11,8 +11,8 @@ import com.epam.gym.dto.response.TrainingTypeResponse;
 import com.epam.gym.entity.Trainee;
 import com.epam.gym.entity.Trainer;
 import com.epam.gym.entity.Training;
+import com.epam.gym.exception.AccessDeniedException;
 import com.epam.gym.exception.EntityNotFoundException;
-import com.epam.gym.exception.ValidationException;
 import com.epam.gym.util.DtoMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,18 +58,10 @@ public class TrainingService {
     ) {
         authService.authenticateAnyParticipant(authUsername, authPassword);
 
-        if (request.traineeUsername() == null || request.traineeUsername().isBlank()
-                || request.trainerUsername() == null || request.trainerUsername().isBlank()
-                || request.trainingName() == null || request.trainingName().isBlank()
-                || request.trainingDate() == null
-                || request.trainingDuration() == null || request.trainingDuration() <= 0) {
-            throw new ValidationException("All training fields are required and duration must be positive");
-        }
-
         boolean isParticipant = authUsername.equals(request.traineeUsername())
                 || authUsername.equals(request.trainerUsername());
         if (!isParticipant) {
-            throw new ValidationException("Authenticated user must be either the trainee or the trainer of the training");
+            throw new AccessDeniedException("Authenticated user must be either the trainee or the trainer of the training");
         }
 
         Trainee trainee = traineeDao.findByUsername(request.traineeUsername())
@@ -84,8 +76,6 @@ public class TrainingService {
         training.setTrainingType(trainer.getSpecialization());
         training.setTrainingDate(request.trainingDate());
         training.setTrainingDuration(request.trainingDuration());
-
-        trainee.getTrainers().add(trainer);
 
         trainingDao.save(training);
         log.info("Added Training '{}' between trainee {} and trainer {}",
@@ -104,7 +94,7 @@ public class TrainingService {
     ) {
         Trainee authenticated = authService.authenticateTrainee(authUsername, authPassword);
         if (!authenticated.getUser().getUsername().equals(targetTraineeUsername)) {
-            throw new ValidationException("Access denied to another trainee's trainings");
+            throw new AccessDeniedException("Access denied to another trainee's trainings");
         }
         return trainingDao.findTraineeTrainingsByCriteria(
                         targetTraineeUsername, fromDate, toDate, trainerName, trainingTypeName
@@ -124,7 +114,7 @@ public class TrainingService {
     ) {
         Trainer authenticated = authService.authenticateTrainer(authUsername, authPassword);
         if (!authenticated.getUser().getUsername().equals(targetTrainerUsername)) {
-            throw new ValidationException("Access denied to another trainer's trainings");
+            throw new AccessDeniedException("Access denied to another trainer's trainings");
         }
         return trainingDao.findTrainerTrainingsByCriteria(
                         targetTrainerUsername, fromDate, toDate, traineeName
